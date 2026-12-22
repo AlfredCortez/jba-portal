@@ -16,3 +16,5 @@ Customers, crew and admins log in to follow canopy and awning jobs from quote to
 3. `npm run dev`, then open http://localhost:3000
 
 `npm test` checks the tracker colors. The `sql` folder holds the database setup, in order.
+
+Live demo coming soon
