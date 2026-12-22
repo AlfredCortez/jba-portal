@@ -7,6 +7,7 @@ import { day, isId, money, STATUS_WORDS } from "@/lib/format";
 import AdminControls from "./AdminControls";
 import DocumentForm from "./DocumentForm";
 import ManagePeople from "./ManagePeople";
+import PayButton from "./PayButton";
 import PhotoUpload from "./PhotoUpload";
 import StatusPicker from "./StatusPicker";
 
@@ -14,8 +15,9 @@ export const metadata = { title: "Job" };
 
 const HOUR = 60 * 60;
 
-export default async function JobPage({ params }) {
+export default async function JobPage({ params, searchParams }) {
   const { id } = await params;
+  const { payment } = await searchParams;
   if (!isId(id)) notFound();
 
   const viewer = await getViewer();
@@ -68,6 +70,10 @@ export default async function JobPage({ params }) {
     <main className="jobs">
       <Link href="/jobs" className="back">← All jobs</Link>
       <DemoBanner show={isDemo} />
+      {payment === "success" && (
+        <p className="notice" role="status">Payment received, thank you. It can take a few seconds to show as Paid. Refresh if it hasn't.</p>
+      )}
+      {payment === "cancelled" && <p className="notice" role="status">Payment cancelled. Nothing was charged.</p>}
 
       <section className="card">
         <h1>{job.title}</h1>
@@ -158,7 +164,11 @@ export default async function JobPage({ params }) {
                         <span className="muted"> · {inv.kind}</span>
                       </td>
                       <td>{money(inv.amount_cents)}</td>
-                      <td>{isAdmin ? <StatusPicker jobId={job.id} table="invoices" id={inv.id} status={inv.status} /> : <span className={`status ${inv.status}`}>{STATUS_WORDS[inv.status]}</span>}</td>
+                      <td>
+                        {isAdmin ? <StatusPicker jobId={job.id} table="invoices" id={inv.id} status={inv.status} /> : <span className={`status ${inv.status}`}>{STATUS_WORDS[inv.status]}</span>}
+                        {/* In the status column so it shows on phones too */}
+                        {role === "customer" && inv.status === "sent" && <PayButton invoiceId={inv.id} />}
+                      </td>
                       <td>{inv.status === "paid" ? `Paid ${day(inv.paid_on)}` : day(inv.due_on)}</td>
                     </tr>
                   ))}
