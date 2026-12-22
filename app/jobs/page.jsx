@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import DemoBanner from "@/components/DemoBanner";
 import StageTracker from "@/components/StageTracker";
-import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/viewer";
 import { signOut } from "../actions";
 
 export const metadata = { title: "Jobs" };
@@ -9,11 +9,7 @@ export const metadata = { title: "Jobs" };
 const ROLE_NAMES = { admin: "Admin", employee: "Crew", customer: "Customer" };
 
 export default async function JobsPage() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) redirect("/login");
-
-  const { data: me } = await supabase.from("profiles").select("full_name, role").eq("id", data.claims.sub).single();
+  const { supabase, name, role, isDemo } = await getViewer();
 
   // No filtering needed here: the database rules only return jobs this person may see.
   const { data: jobs, error } = await supabase
@@ -26,11 +22,15 @@ export default async function JobsPage() {
       <header className="top">
         <div>
           <h1>Jobs</h1>
-          <p>{me?.full_name} · {ROLE_NAMES[me?.role]}</p>
+          <p>{name} · {ROLE_NAMES[role]}</p>
         </div>
-        <form action={signOut}><button className="button light">Log out</button></form>
+        <div className="button-row">
+          {role === "admin" && <Link className="button" href="/admin">Admin</Link>}
+          <form action={signOut}><button className="button light">Log out</button></form>
+        </div>
       </header>
 
+      <DemoBanner show={isDemo} />
       {error && <p className="error">Jobs couldn't load. Refresh the page to try again.</p>}
       {jobs?.length === 0 && <p>No jobs yet. When you're added to one, it will show up here.</p>}
 

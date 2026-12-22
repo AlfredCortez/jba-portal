@@ -1,10 +1,14 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import DemoBanner from "@/components/DemoBanner";
 import StageTracker from "@/components/StageTracker";
-import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/viewer";
 import { day, isId, money, STATUS_WORDS } from "@/lib/format";
 import AdminControls from "./AdminControls";
+import DocumentForm from "./DocumentForm";
+import ManagePeople from "./ManagePeople";
 import PhotoUpload from "./PhotoUpload";
+import StatusPicker from "./StatusPicker";
 
 export const metadata = { title: "Job" };
 
@@ -14,11 +18,8 @@ export default async function JobPage({ params }) {
   const { id } = await params;
   if (!isId(id)) notFound();
 
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
-  if (!auth?.claims) redirect("/login");
-  const { data: me } = await supabase.from("profiles").select("role").eq("id", auth.claims.sub).single();
-  const role = me?.role;
+  const viewer = await getViewer();
+  const { supabase, role, isDemo } = viewer;
 
   // If the rules say this person can't see the job, it simply doesn't come back.
   const { data: job } = await supabase
@@ -30,13 +31,15 @@ export default async function JobPage({ params }) {
 
   // Ask for everything at once. Each person only gets back what the rules allow:
   // crew get no quotes or invoices, customers get no drafts.
-  const [team, photos, quotes, invoices, contacts, crewOptions] = await Promise.all([
+  const isAdmin = role === "admin";
+  const [team, photos, quotes, invoices, contacts, crew, everyone] = await Promise.all([
     supabase.rpc("job_team", { job: id }),
     supabase.from("job_photos").select("id, storage_path, caption, taken_on").eq("job_id", id).order("taken_on", { ascending: false }),
     supabase.from("quotes").select("id, number, amount_cents, status, issued_on, pdf_path").eq("job_id", id).order("created_at"),
     supabase.from("invoices").select("id, number, kind, amount_cents, status, issued_on, due_on, paid_on, pdf_path").eq("job_id", id).order("created_at"),
-    role === "admin" ? supabase.from("job_contacts").select("title, profiles (full_name, phone, company)").eq("job_id", id) : { data: [] },
-    role === "admin" ? supabase.from("profiles").select("id, full_name").in("role", ["admin", "employee"]).order("full_name") : { data: [] },
+    isAdmin ? supabase.from("job_contacts").select("customer_id, title, profiles (full_name, phone, company)").eq("job_id", id) : { data: [] },
+    isAdmin ? supabase.from("job_crew").select("employee_id, show_to_customer, profiles (full_name, phone)").eq("job_id", id) : { data: [] },
+    isAdmin ? supabase.from("profiles").select("id, full_name, company, role").order("full_name") : { data: [] },
   ]);
 
   // Private files need a short-lived link to open. These stop working after an hour.
@@ -52,12 +55,19 @@ export default async function JobPage({ params }) {
     : { data: [] };
   const documentUrl = Object.fromEntries((documentLinks ?? []).map((l) => [l.path, l.signedUrl]));
 
+  const people = everyone.data ?? [];
+  const crewOptions = people.filter((p) => p.role !== "customer");
+  const customerOptions = people.filter((p) => p.role === "customer");
+  const contactsOnJob = (contacts.data ?? []).map((c) => ({ id: c.customer_id, ...c.profiles, note: [c.title, c.profiles?.company].filter(Boolean).join(", ") }));
+  const crewOnJob = (crew.data ?? []).map((c) => ({ id: c.employee_id, ...c.profiles, note: c.show_to_customer ? "phone shown to customer" : "" }));
+
   const canUpload = role === "admin" || role === "employee";
   const showPrices = role !== "employee";
 
   return (
     <main className="jobs">
       <Link href="/jobs" className="back">← All jobs</Link>
+      <DemoBanner show={isDemo} />
 
       <section className="card">
         <h1>{job.title}</h1>
@@ -66,7 +76,7 @@ export default async function JobPage({ params }) {
         <StageTracker stage={job.stage} dates={job.job_stage_dates} />
       </section>
 
-      {role === "admin" && <AdminControls job={job} crewOptions={crewOptions.data ?? []} />}
+      {isAdmin && <AdminControls job={job} crewOptions={crewOptions} />}
 
       <div className="detail-grid">
         <section className="card stack">
@@ -85,24 +95,8 @@ export default async function JobPage({ params }) {
           )}
         </section>
 
-        {role === "admin" && (
-          <section className="card stack">
-            <h2>Customers on this job</h2>
-            {contacts.data?.length ? (
-              <ul className="people">
-                {contacts.data.map((c, i) => (
-                  <li key={i}>
-                    <b>{c.profiles?.full_name}</b>{c.title && ` · ${c.title}`}
-                    <span className="muted">{c.profiles?.company}</span>
-                    {c.profiles?.phone && <a href={`tel:${c.profiles.phone}`}>{c.profiles.phone}</a>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">No customers added yet.</p>
-            )}
-          </section>
-        )}
+        {isAdmin && <ManagePeople jobId={job.id} kind="contact" onJob={contactsOnJob} everyone={customerOptions} />}
+        {isAdmin && <ManagePeople jobId={job.id} kind="crew" onJob={crewOnJob} everyone={crewOptions.filter((p) => p.id !== job.lead_id)} />}
       </div>
 
       <section className="card stack">
@@ -124,7 +118,7 @@ export default async function JobPage({ params }) {
         ) : (
           <p className="muted">No photos yet.</p>
         )}
-        {canUpload && <PhotoUpload jobId={job.id} />}
+        {canUpload && !isDemo && <PhotoUpload jobId={job.id} />}
       </section>
 
       {showPrices && (
@@ -139,7 +133,7 @@ export default async function JobPage({ params }) {
                     <tr key={q.id}>
                       <td>{documentUrl[q.pdf_path] ? <a href={documentUrl[q.pdf_path]} target="_blank" rel="noreferrer">{q.number}</a> : q.number}</td>
                       <td>{money(q.amount_cents)}</td>
-                      <td><span className={`status ${q.status}`}>{STATUS_WORDS[q.status]}</span></td>
+                      <td>{isAdmin ? <StatusPicker jobId={job.id} table="quotes" id={q.id} status={q.status} /> : <span className={`status ${q.status}`}>{STATUS_WORDS[q.status]}</span>}</td>
                       <td>{day(q.issued_on)}</td>
                     </tr>
                   ))}
@@ -148,6 +142,7 @@ export default async function JobPage({ params }) {
             ) : (
               <p className="muted">No quotes yet.</p>
             )}
+            {isAdmin && <DocumentForm jobId={job.id} kind="quote" isDemo={isDemo} />}
           </section>
 
           <section className="card stack">
@@ -163,7 +158,7 @@ export default async function JobPage({ params }) {
                         <span className="muted"> · {inv.kind}</span>
                       </td>
                       <td>{money(inv.amount_cents)}</td>
-                      <td><span className={`status ${inv.status}`}>{STATUS_WORDS[inv.status]}</span></td>
+                      <td>{isAdmin ? <StatusPicker jobId={job.id} table="invoices" id={inv.id} status={inv.status} /> : <span className={`status ${inv.status}`}>{STATUS_WORDS[inv.status]}</span>}</td>
                       <td>{inv.status === "paid" ? `Paid ${day(inv.paid_on)}` : day(inv.due_on)}</td>
                     </tr>
                   ))}
@@ -172,6 +167,7 @@ export default async function JobPage({ params }) {
             ) : (
               <p className="muted">No invoices yet.</p>
             )}
+            {isAdmin && <DocumentForm jobId={job.id} kind="invoice" isDemo={isDemo} />}
           </section>
         </div>
       )}
