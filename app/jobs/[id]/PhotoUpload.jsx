@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { DEMO_MESSAGE } from "@/lib/viewer-shared";
 
 const MAX_BYTES = 15 * 1024 * 1024; // matches the limit set on the photo folder
 const TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 
 // Uploads straight from the browser to the job's photo folder.
 // The storage rules check that this person is on the job's crew (or an admin).
-export default function PhotoUpload({ jobId }) {
+export default function PhotoUpload({ jobId, isDemo = false }) {
   const router = useRouter();
   const [status, setStatus] = useState("idle"); // idle, uploading, done
   const [error, setError] = useState("");
@@ -52,12 +53,14 @@ export default function PhotoUpload({ jobId }) {
   return (
     <form onSubmit={handleSubmit} className="stack upload">
       <label htmlFor="photo">Add a photo</label>
-      <input id="photo" name="photo" type="file" accept={TYPES.join(",")} />
+      {/* Demo logins see the form so people know it exists, but it's switched off. */}
+      {isDemo && <p className="muted small">{DEMO_MESSAGE}</p>}
+      <input id="photo" name="photo" type="file" accept={TYPES.join(",")} disabled={isDemo} />
       <label htmlFor="caption">Caption (optional)</label>
-      <input id="caption" name="caption" maxLength={140} />
+      <input id="caption" name="caption" maxLength={140} disabled={isDemo} />
       {error && <p className="error" role="alert">{error}</p>}
       {status === "done" && <p className="notice" role="status">Photo added.</p>}
-      <button className="button" disabled={status === "uploading"}>{status === "uploading" ? "Uploading" : "Upload photo"}</button>
+      <button className="button" disabled={isDemo || status === "uploading"}>{status === "uploading" ? "Uploading" : "Upload photo"}</button>
     </form>
   );
 }

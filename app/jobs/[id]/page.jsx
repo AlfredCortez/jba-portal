@@ -118,7 +118,7 @@ export default async function JobPage({ params }) {
         ) : (
           <p className="muted">No photos yet.</p>
         )}
-        {canUpload && !isDemo && <PhotoUpload jobId={job.id} />}
+        {canUpload && <PhotoUpload jobId={job.id} isDemo={isDemo} />}
       </section>
 
       {showPrices && (
