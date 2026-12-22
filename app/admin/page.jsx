@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DemoBanner from "@/components/DemoBanner";
+import SiteHeader from "@/components/SiteHeader";
 import { getViewer } from "@/lib/viewer";
 import NewJobForm from "./NewJobForm";
 import PersonRow from "./PersonRow";
@@ -22,6 +23,8 @@ export default async function AdminPage() {
   const crewOptions = (people ?? []).filter((p) => p.role !== "customer");
 
   return (
+    <>
+    <SiteHeader viewer={viewer} />
     <main className="jobs">
       <Link href="/jobs" className="back">← All jobs</Link>
       <h1>Admin</h1>
@@ -58,5 +61,6 @@ export default async function AdminPage() {
         </ol>
       </section>
     </main>
+    </>
   );
 }

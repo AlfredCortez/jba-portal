@@ -9,8 +9,13 @@ const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
 // Newer projects provide secret keys as a list; older ones as one key.
 function secretKey(): string {
-  const keys = Deno.env.get("SUPABASE_SECRET_KEYS");
-  if (keys) return JSON.parse(keys).default;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    const key = keys.default ?? Object.values(keys)[0];
+    if (key) return key as string;
+  } catch {
+    // fall through to the older key
+  }
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 }
 
@@ -23,7 +28,8 @@ const reply = (text: string, status = 200) => new Response(text, { status });
 
 // Write down what happened, once per Stripe message.
 async function record(event: Stripe.Event, session: Stripe.Checkout.Session, result: string) {
-  await db.from("payment_events").upsert(
+  console.log(`Payment ${event.id}: ${result}`);
+  const { error } = await db.from("payment_events").upsert(
     {
       stripe_event_id: event.id,
       stripe_session_id: session.id,
@@ -33,6 +39,7 @@ async function record(event: Stripe.Event, session: Stripe.Checkout.Session, res
     },
     { onConflict: "stripe_event_id", ignoreDuplicates: true },
   );
+  if (error) console.error("Could not save the payment record:", error.message);
 }
 
 Deno.serve(async (request) => {
@@ -59,11 +66,17 @@ Deno.serve(async (request) => {
 
   // 2. Find the invoice this payment was for.
   const invoiceId = session.metadata?.invoice_id;
-  const { data: invoice } = await db
+  const { data: invoice, error: lookupError } = await db
     .from("invoices")
     .select("id, job_id, kind, amount_cents, status")
     .eq("id", invoiceId ?? "")
     .maybeSingle();
+
+  // Can't reach the database: tell Stripe to try again later instead of giving up.
+  if (lookupError) {
+    console.error("Could not look up the invoice:", lookupError.message);
+    return reply("Database error", 500);
+  }
 
   if (!invoice) {
     await record(event, session, "No matching invoice. Check this payment in Stripe.");
@@ -91,14 +104,18 @@ Deno.serve(async (request) => {
     })
     .eq("id", invoice.id)
     .eq("status", "sent");
-  if (invoiceError) return reply("Could not update invoice", 500); // Stripe will try again later
+  if (invoiceError) {
+    console.error("Could not mark the invoice paid:", invoiceError.message);
+    return reply("Could not update invoice", 500); // Stripe will try again later
+  }
 
   // 5. Move the job forward: deposit paid, or paid in full. Never backward.
   const target = invoice.kind === "deposit" ? "deposit_paid" : invoice.kind === "final" ? "paid_in_full" : null;
   if (target) {
     const { data: job } = await db.from("jobs").select("stage").eq("id", invoice.job_id).single();
     if (job && STAGES.indexOf(job.stage) < STAGES.indexOf(target)) {
-      await db.from("jobs").update({ stage: target }).eq("id", invoice.job_id);
+      const { error: jobError } = await db.from("jobs").update({ stage: target }).eq("id", invoice.job_id);
+      if (jobError) console.error("Invoice paid, but the job step didn't move:", jobError.message);
     }
   }
 

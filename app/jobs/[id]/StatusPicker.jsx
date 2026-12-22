@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { DEMO_MESSAGE } from "@/lib/viewer-shared";
 import { setStatus } from "./actions";
 
 const OPTIONS = {
@@ -21,7 +22,9 @@ export default function StatusPicker({ jobId, table, id, status }) {
       <select name="status" aria-label="Status" defaultValue={status} onChange={(e) => e.target.form.requestSubmit()} disabled={saving}>
         {OPTIONS[table].map((s) => <option key={s} value={s}>{WORDS[s]}</option>)}
       </select>
-      {state?.error && <span className="error small" role="alert">{state.error}</span>}
+      {state?.error && (
+        <span className="error small" role="alert">{state.error === DEMO_MESSAGE ? "Not saved (demo)" : state.error}</span>
+      )}
     </form>
   );
 }

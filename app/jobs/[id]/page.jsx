@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DemoBanner from "@/components/DemoBanner";
+import Logo from "@/components/Logo";
+import SiteHeader from "@/components/SiteHeader";
 import StageTracker from "@/components/StageTracker";
+import { stageColor, stageIndex } from "@/lib/stages";
 import { getViewer } from "@/lib/viewer";
 import { day, isId, money, STATUS_WORDS } from "@/lib/format";
 import AdminControls from "./AdminControls";
@@ -14,6 +17,11 @@ import StatusPicker from "./StatusPicker";
 export const metadata = { title: "Job" };
 
 const HOUR = 60 * 60;
+
+function PdfLink({ url }) {
+  if (!url) return <span className="muted">None</span>;
+  return <a href={url} target="_blank" rel="noreferrer">View</a>;
+}
 
 export default async function JobPage({ params, searchParams }) {
   const { id } = await params;
@@ -67,6 +75,8 @@ export default async function JobPage({ params, searchParams }) {
   const showPrices = role !== "employee";
 
   return (
+    <>
+    <SiteHeader viewer={viewer} />
     <main className="jobs">
       <Link href="/jobs" className="back">← All jobs</Link>
       <DemoBanner show={isDemo} />
@@ -75,37 +85,43 @@ export default async function JobPage({ params, searchParams }) {
       )}
       {payment === "cancelled" && <p className="notice" role="status">Payment cancelled. Nothing was charged.</p>}
 
-      <section className="card">
-        <h1>{job.title}</h1>
-        <p className="muted">{job.site_address}{job.building_type && ` · ${job.building_type}`}</p>
-        {job.scheduled_for && <p>Install date: <b>{day(job.scheduled_for)}</b></p>}
+      <section className="card job-card" style={{ borderLeftColor: stageColor(stageIndex(job.stage)) }}>
+        <div className="job-head">
+          <div className="stack">
+            <h1>{job.title}</h1>
+            <p className="muted">{job.site_address}{job.building_type && ` · ${job.building_type}`}</p>
+            {job.scheduled_for && <p>Install date: <b>{day(job.scheduled_for)}</b></p>}
+          </div>
+          <div className="contact-box">
+            <h2 className="contact-title"><Logo />Your JBA contact</h2>
+            {team.data?.length ? (
+              <ul className="people">
+                {team.data.map((person) => (
+                  <li key={person.full_name}>
+                    <span><b>{person.full_name}</b>{person.is_lead && " (lead)"}</span>
+                    {person.phone && <a href={`tel:${person.phone}`}>{person.phone}</a>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">A lead hasn't been picked yet. Call the office at 1-888-280-4331.</p>
+            )}
+          </div>
+        </div>
         <StageTracker stage={job.stage} dates={job.job_stage_dates} />
       </section>
 
       {isAdmin && <AdminControls job={job} crewOptions={crewOptions} />}
 
-      <div className="detail-grid">
-        <section className="card stack">
-          <h2>Your JBA contact</h2>
-          {team.data?.length ? (
-            <ul className="people">
-              {team.data.map((person) => (
-                <li key={person.full_name}>
-                  <b>{person.full_name}</b>{person.is_lead && " (lead)"}
-                  {person.phone && <a href={`tel:${person.phone}`}>{person.phone}</a>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">A lead hasn't been picked yet. Call the office at 1-888-280-4331.</p>
-          )}
-        </section>
+      {isAdmin && (
+        <div className="detail-grid">
+          <ManagePeople jobId={job.id} kind="contact" onJob={contactsOnJob} everyone={customerOptions} />
+          <ManagePeople jobId={job.id} kind="crew" onJob={crewOnJob} everyone={crewOptions.filter((p) => p.id !== job.lead_id)} />
+        </div>
+      )}
 
-        {isAdmin && <ManagePeople jobId={job.id} kind="contact" onJob={contactsOnJob} everyone={customerOptions} />}
-        {isAdmin && <ManagePeople jobId={job.id} kind="crew" onJob={crewOnJob} everyone={crewOptions.filter((p) => p.id !== job.lead_id)} />}
-      </div>
-
-      <section className="card stack">
+      <section className={`card ${canUpload ? "photo-area" : "stack"}`}>
+        <div className="stack">
         <h2>Photos</h2>
         {photos.data?.length ? (
           <ul className="photos">
@@ -124,16 +140,19 @@ export default async function JobPage({ params, searchParams }) {
         ) : (
           <p className="muted">No photos yet.</p>
         )}
+        </div>
         {canUpload && <PhotoUpload jobId={job.id} isDemo={isDemo} />}
       </section>
 
       {showPrices && (
-        <div className="detail-grid">
+        // Admins get full width for the forms. Customers only read, so the two fit side by side.
+        <div className={isAdmin ? "money-stack" : "money-grid"}>
           <section className="card stack">
             <h2>Quotes</h2>
+            {isAdmin && isDemo && <p className="demo-note">You're using a demo account, so changes aren't saved.</p>}
             {quotes.data?.length ? (
               <table>
-                <thead><tr><th>Quote</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+                <thead><tr><th>Quote</th><th>Amount</th><th>Status</th><th>Date</th><th>PDF</th></tr></thead>
                 <tbody>
                   {quotes.data.map((q) => (
                     <tr key={q.id}>
@@ -141,6 +160,7 @@ export default async function JobPage({ params, searchParams }) {
                       <td>{money(q.amount_cents)}</td>
                       <td>{isAdmin ? <StatusPicker jobId={job.id} table="quotes" id={q.id} status={q.status} /> : <span className={`status ${q.status}`}>{STATUS_WORDS[q.status]}</span>}</td>
                       <td>{day(q.issued_on)}</td>
+                      <td><PdfLink url={documentUrl[q.pdf_path]} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -153,15 +173,16 @@ export default async function JobPage({ params, searchParams }) {
 
           <section className="card stack">
             <h2>Invoices</h2>
+            {isAdmin && isDemo && <p className="demo-note">You're using a demo account, so changes aren't saved.</p>}
             {invoices.data?.length ? (
               <table>
-                <thead><tr><th>Invoice</th><th>Amount</th><th>Status</th><th>Due</th></tr></thead>
+                <thead><tr><th>Invoice</th><th>Amount</th><th>Status</th><th>Due</th><th>PDF</th></tr></thead>
                 <tbody>
                   {invoices.data.map((inv) => (
                     <tr key={inv.id}>
                       <td>
                         {documentUrl[inv.pdf_path] ? <a href={documentUrl[inv.pdf_path]} target="_blank" rel="noreferrer">{inv.number}</a> : inv.number}
-                        <span className="muted"> · {inv.kind}</span>
+                        <span className="muted small sub">{inv.kind}</span>
                       </td>
                       <td>{money(inv.amount_cents)}</td>
                       <td>
@@ -170,6 +191,7 @@ export default async function JobPage({ params, searchParams }) {
                         {role === "customer" && inv.status === "sent" && <PayButton invoiceId={inv.id} />}
                       </td>
                       <td>{inv.status === "paid" ? `Paid ${day(inv.paid_on)}` : day(inv.due_on)}</td>
+                      <td><PdfLink url={documentUrl[inv.pdf_path]} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -182,5 +204,6 @@ export default async function JobPage({ params, searchParams }) {
         </div>
       )}
     </main>
+    </>
   );
 }

@@ -68,7 +68,7 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
 
   return (
     <form onSubmit={handleSubmit} className="stack add-document">
-      <div className="field-row">
+      <div className="form-grid">
         <div className="stack">
           <label htmlFor={`${kind}-number`}>{isQuote ? "Quote" : "Invoice"} number</label>
           <input id={`${kind}-number`} name="number" required maxLength={40} placeholder={isQuote ? "Q-1043" : "INV-2110"} />
@@ -93,14 +93,16 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
             </div>
           </>
         )}
+        <div className={`stack ${isQuote ? "wide" : "full"}`}>
+          <label htmlFor={`${kind}-pdf`}>PDF (optional)</label>
+          <input id={`${kind}-pdf`} name="pdf" type="file" accept="application/pdf" />
+        </div>
       </div>
-      <label htmlFor={`${kind}-pdf`}>PDF (optional)</label>
-      <input id={`${kind}-pdf`} name="pdf" type="file" accept="application/pdf" />
-      <p className="muted small">It's saved as a draft, so the customer can't see it until you set it to Sent.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="button-row">
         <button className="button" disabled={saving}>{saving ? "Saving" : "Save draft"}</button>
         <button type="button" className="button light" onClick={() => setOpen(false)}>Cancel</button>
+        <p className="muted small">Saved as a draft. Customers can't see it until you set it to Sent.</p>
       </div>
     </form>
   );
