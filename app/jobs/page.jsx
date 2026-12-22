@@ -60,7 +60,7 @@ export default async function JobsPage() {
         {jobs?.length === 0 && (
           <section className="card empty">
             <Logo className="empty-logo" />
-            <h2>No jobs yet?</h2>
+            <h2>No jobs yet</h2>
             <p className="muted">
               {role === "customer"
                 ? "When JBA adds you to a job, you'll see its progress, photos, quotes and invoices here."
