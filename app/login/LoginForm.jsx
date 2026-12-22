@@ -1,30 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
-import { useSearchParams } from "next/navigation";
-import { demoSignIn, sendLink } from "./actions";
+import { useActionState, useState } from "react";
+import { demoSignIn } from "./actions";
+import CodeLogin from "./CodeLogin";
 
 export default function LoginForm() {
-  // Each form remembers what the server sent back: errors, messages.
-  const [linkState, sendLinkAction, sending] = useActionState(sendLink, null);
   const [demoState, demoAction, demoing] = useActionState(demoSignIn, null);
-  const linkExpired = useSearchParams().get("link") === "expired";
+  // Bumping this number starts the code login over with a fresh, empty form.
+  const [attempt, setAttempt] = useState(0);
 
   return (
     <>
-      {linkState?.sent ? (
-        <p role="status" className="notice">{linkState.message}</p>
-      ) : (
-        <form action={sendLinkAction} className="stack">
-          {linkExpired && (
-            <p className="error" role="alert">That sign-in link has expired or was already used. Send a new one.</p>
-          )}
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" autoComplete="email" required />
-          {linkState?.error && <p className="error" role="alert">{linkState.error}</p>}
-          <button className="button" disabled={sending}>{sending ? "Sending" : "Email me a sign-in link"}</button>
-        </form>
-      )}
+      <CodeLogin key={attempt} onStartOver={() => setAttempt((n) => n + 1)} />
 
       <div className="demo">
         <h2>Just looking?</h2>

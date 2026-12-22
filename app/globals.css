@@ -168,3 +168,5 @@ tbody tr:last-child td{border-bottom:0}
   .job-thumb{aspect-ratio:16/9}
   .welcome h1{font-size:26px}
 }
+.code-input{font-size:24px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
+.button-row .link-button{font-size:15px}

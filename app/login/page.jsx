@@ -13,7 +13,7 @@ export default function LoginPage() {
           <span>JBA Ventures<small>Job portal</small></span>
         </div>
         <h1>Log in</h1>
-        <p>Log in to see your jobs, photos, quotes and invoices.</p>
+        <p>Log in to see your jobs, photos, quotes and invoices. We'll email you a code, so there's no password to remember.</p>
         <Suspense>
           <LoginForm />
         </Suspense>
