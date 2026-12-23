@@ -129,7 +129,7 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
         onDragCancel={() => setDraggingId(null)}
       >
         <section className="needs-date" aria-labelledby="needs-date">
-          <h2 id="needs-date">Needs a date ({waiting.length})</h2>
+          <h2 id="needs-date">Needs a date <span className="count">{waiting.length}</span></h2>
           {waiting.length === 0 ? (
             <p className="muted">Every approved job has a date.</p>
           ) : (
@@ -139,6 +139,7 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
           )}
         </section>
 
+        <div className="calendar-panel">
         <div className="week-bar">
           <h2>{dayName(firstDay, { month: "long", day: "numeric" })} to {dayName(visibleDays[13], { month: "long", day: "numeric", year: "numeric" })}</h2>
           <button type="button" className="button light small-button" onClick={() => setFirstDay(addDays(firstDay, -7))}>Earlier</button>
@@ -148,7 +149,7 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
 
         <div className="calendar">
           {visibleDays.map((date) => (
-            <DayCell key={date} date={date} isToday={date === today}>
+            <DayCell key={date} date={date} today={today}>
               {(byDay.get(date) ?? []).map((job) => (
                 <Chip
                   key={job.id}
@@ -161,6 +162,7 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
             </DayCell>
           ))}
         </div>
+        </div>
         <DragOverlay dropAnimation={null}>{dragging && <div className="chip lifted"><b>{dragging.title}</b></div>}</DragOverlay>
       </DndContext>
 
@@ -169,15 +171,20 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
         {reasons.length === 0 ? (
           <p className="muted">When a date moves, the reason you pick is counted here.</p>
         ) : (
+          <>
+          <p className="top-delay">
+            <b>{REASONS[reasons[0].reason]}</b> {reasons[1]?.count === reasons[0].count ? "is tied for the most common reason" : "is the most common reason"}: {reasons[0].count} of {history.length} {history.length === 1 ? "move" : "moves"}.
+          </p>
           <ul>
             {reasons.map(({ reason, count }) => (
-              <li key={reason}>
+              <li key={reason} className={count === reasons[0].count ? "most" : ""}>
                 <span>{REASONS[reason]}</span>
-                <i style={{ width: `${(count / reasons[0].count) * 100}%` }} aria-hidden="true" />
+                <span className="track" aria-hidden="true"><i style={{ width: `${(count / reasons[0].count) * 100}%` }} /></span>
                 <b>{count}</b>
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 
@@ -205,10 +212,11 @@ export default function Schedule({ jobs, changes, today, isDemo, banner }: {
   );
 }
 
-function DayCell({ date, isToday, children }: { date: string; isToday: boolean; children: ReactNode }) {
+function DayCell({ date, today, children }: { date: string; today: string; children: ReactNode }) {
+  const isToday = date === today;
   const { setNodeRef, isOver } = useDroppable({ id: date });
   return (
-    <section ref={setNodeRef} className={`day${isWeekend(date) ? " weekend" : ""}${isToday ? " today" : ""}${isOver ? " over" : ""}`}>
+    <section ref={setNodeRef} className={`day${isWeekend(date) ? " weekend" : ""}${isToday ? " today" : ""}${date < today ? " past" : ""}${isOver ? " over" : ""}`}>
       <h3><span>{dayName(date, { weekday: "short" })}</span> {dayName(date, { month: "short", day: "numeric" })}{isToday && <em>Today</em>}</h3>
       {children}
     </section>
