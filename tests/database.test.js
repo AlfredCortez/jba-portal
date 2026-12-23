@@ -103,3 +103,22 @@ test("every table in the public area has its security rules switched on", async 
   const { rows } = await db.query("select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity");
   assert.deepEqual(rows, []);
 });
+
+describe("the live board", () => {
+  test("changes to jobs are announced, and nothing with prices is", async () => {
+    const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime'");
+    assert.deepEqual(rows, [{ tablename: "jobs" }]);
+  });
+  test("a stale move doesn't undo someone else's", () =>
+    // Job 7 is at Installed. This admin's screen still says Ordered.
+    changesNothing(as(people.admin, "update public.jobs set stage = 'scheduled' where id = $1 and stage = 'ordered'", [demoJob(7)])));
+  test("moving a job back clears the dates of later steps", async () => {
+    const { rows } = await as(
+      people.admin,
+      "with moved as (update public.jobs set stage = 'measured' where id = $1 returning id) select id from moved",
+      [demoJob(7)],
+      "select stage from public.job_stage_dates where job_id = $1 order by stage",
+    );
+    assert.deepEqual(rows.map((row) => row.stage), ["quote_sent", "approved", "deposit_paid", "measured"]);
+  });
+});

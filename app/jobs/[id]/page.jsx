@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DemoBanner from "@/components/DemoBanner";
+import LiveRefresh from "@/components/LiveRefresh";
 import Logo from "@/components/Logo";
 import SiteHeader from "@/components/SiteHeader";
 import StageTracker from "@/components/StageTracker";
@@ -77,6 +78,7 @@ export default async function JobPage({ params, searchParams }) {
   return (
     <>
     <SiteHeader viewer={viewer} />
+    <LiveRefresh />
     <main className="jobs">
       <Link href="/jobs" className="back">← All jobs</Link>
       <DemoBanner show={isDemo} />

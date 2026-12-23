@@ -14,7 +14,8 @@ export default function AdminControls({ job, crewOptions }) {
       <div className="field-row">
         <div className="stack">
           <label htmlFor="lead_id">Lead on this job</label>
-          <select id="lead_id" name="lead_id" defaultValue={job.lead_id ?? ""}>
+          {/* "key" rebuilds the menu when a live update changes the job, so saving can't undo it */}
+          <select key={job.lead_id} id="lead_id" name="lead_id" defaultValue={job.lead_id ?? ""}>
             <option value="">No lead yet</option>
             {crewOptions.map((person) => (
               <option key={person.id} value={person.id}>{person.full_name}</option>
@@ -23,7 +24,7 @@ export default function AdminControls({ job, crewOptions }) {
         </div>
         <div className="stack">
           <label htmlFor="stage">Step</label>
-          <select id="stage" name="stage" defaultValue={job.stage}>
+          <select key={job.stage} id="stage" name="stage" defaultValue={job.stage}>
             {stages.map((stage, i) => (
               <option key={stage.id} value={stage.id}>{i + 1}. {stage.label}</option>
             ))}

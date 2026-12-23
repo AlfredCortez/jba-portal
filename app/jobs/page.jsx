@@ -1,5 +1,6 @@
 import Link from "next/link";
 import DemoBanner from "@/components/DemoBanner";
+import LiveRefresh from "@/components/LiveRefresh";
 import Logo from "@/components/Logo";
 import SiteHeader from "@/components/SiteHeader";
 import StageTracker from "@/components/StageTracker";
@@ -48,6 +49,7 @@ export default async function JobsPage() {
   return (
     <>
       <SiteHeader viewer={viewer} />
+      <LiveRefresh />
       <main className="jobs">
         <header className="welcome">
           <h1>{greeting()}{firstName && `, ${firstName}`}</h1>
@@ -60,7 +62,7 @@ export default async function JobsPage() {
         {jobs?.length === 0 && (
           <section className="card empty">
             <Logo className="empty-logo" />
-            <h2>No jobs yet</h2>
+            <h2>No jobs yet?</h2>
             <p className="muted">
               {role === "customer"
                 ? "When JBA adds you to a job, you'll see its progress, photos, quotes and invoices here."

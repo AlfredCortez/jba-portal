@@ -51,13 +51,15 @@ export async function openDatabase() {
 
   // Runs one query as a person, the way the website would, then undoes it so
   // tests can't affect each other. Leave "email" out for a logged-out visitor.
-  async function as(email, sql, values = []) {
+  // "thenRead" is an optional second query, to see what the first one changed.
+  async function as(email, sql, values = [], thenRead) {
     const claims = email ? { sub: idOf[email], email } : {};
     let result;
     await db.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
       await tx.exec(`set local role ${email ? "authenticated" : "anon"}`);
       result = await tx.query(sql, values);
+      if (thenRead) result = await tx.query(thenRead, values);
       await tx.rollback();
     });
     return result;
