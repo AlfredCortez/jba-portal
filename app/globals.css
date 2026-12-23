@@ -171,3 +171,4 @@ tbody tr:last-child td{border-bottom:0}
 .code-input{font-size:24px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
 .button-row .link-button{font-size:15px}
 .login-wrap{width:100%;max-width:440px;display:grid;gap:8px}
+.portfolio-note{font-size:13px;opacity:.8;margin-top:6px}
