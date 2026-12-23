@@ -36,7 +36,7 @@ export default async function JobsPage() {
   // Unpaid invoices, added up per job so each card can show a "Payment due" tag.
   const dueByJob = {};
   for (const inv of unpaid ?? []) dueByJob[inv.job_id] = (dueByJob[inv.job_id] ?? 0) + inv.amount_cents;
-  const unpaidCount = unpaid?.length ?? 0;
+  const unpaidCount = (unpaid ?? []).filter((inv) => inv.amount_cents > 0).length; // credits aren't bills
 
   const firstName = viewer.name?.split(" ")[0];
   const summary =
@@ -87,7 +87,7 @@ export default async function JobsPage() {
                 <div className="job-body">
                   <div className="job-title-row">
                     <h2><Link href={`/jobs/${job.id}`}>{job.title}</Link></h2>
-                    {dueByJob[job.id] && <span className="due-tag">Payment due · {money(dueByJob[job.id])}</span>}
+                    {dueByJob[job.id] > 0 && <span className="due-tag">Payment due · {money(dueByJob[job.id])}</span>}
                   </div>
                   <p className="muted">{job.site_address}</p>
                   <StageTracker stage={job.stage} dates={job.job_stage_dates} />

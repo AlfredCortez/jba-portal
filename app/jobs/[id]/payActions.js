@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Stripe from "stripe";
-import { isId } from "@/lib/format";
+import { openCredit } from "@/lib/billing";
+import { isId, money } from "@/lib/format";
 import { getViewer } from "@/lib/viewer";
 
 // Starts a payment for one invoice and sends the customer to Stripe's page.
@@ -29,6 +30,20 @@ export async function startPayment(previous, formData) {
   if (!invoice) return { error: "That invoice wasn't found." };
   if (invoice.status !== "sent") return { error: "This invoice isn't waiting for payment." };
 
+  if (invoice.amount_cents <= 0) return { error: "This is a credit, so there's nothing to pay." };
+
+  // If JBA owes them money on this job, it comes off this payment. The payment
+  // function checks this same total again before it marks anything paid.
+  const { data: bills, error: billsError } = await viewer.supabase
+    .from("invoices")
+    .select("amount_cents, status")
+    .eq("job_id", invoice.job_id)
+    .eq("status", "sent");
+  if (billsError) return { error: "The payment couldn't start. Try again in a minute." };
+  const credit = openCredit(bills);
+  const total = invoice.amount_cents + credit;
+  if (total < 50) return { error: "Your credit covers almost all of this. Call 1-888-280-4331 and we'll settle it." }; // Stripe's minimum is 50 cents
+
   const origin = (await headers()).get("origin");
   const jobPage = `${origin}/jobs/${invoice.job_id}`;
 
@@ -42,8 +57,8 @@ export async function startPayment(previous, formData) {
           quantity: 1,
           price_data: {
             currency: "usd",
-            unit_amount: invoice.amount_cents,
-            product_data: { name: `Invoice ${invoice.number} (${invoice.kind})`, description: invoice.jobs?.title ?? undefined },
+            unit_amount: total,
+            product_data: { name: `Invoice ${invoice.number} (${invoice.kind})`, description: [invoice.jobs?.title, credit && `${money(invoice.amount_cents)} less your ${money(-credit)} credit`].filter(Boolean).join(". ") || undefined },
           },
         },
       ],

@@ -6,7 +6,7 @@ import {
 } from "@dnd-kit/core";
 import { useRouter } from "next/navigation";
 import { useLiveJobs } from "@/components/useLiveJobs";
-import { type BoardJob, buildColumns, type Column, describeMove, stageLabel, withMove } from "@/lib/board";
+import { type BoardJob, buildColumns, type Column, describeMove, stageLabel, whyNot, withMove } from "@/lib/board";
 import { moveJob } from "./actions";
 import { CardFace, JobCard } from "./JobCard";
 
@@ -67,6 +67,8 @@ export default function Board({ jobs, isDemo, banner }: { jobs: BoardJob[]; isDe
   function move(id: string, to: string, isUndo = false) {
     const job = shown.find((j) => j.id === id);
     if (!job || job.stage === to) return;
+    const problem = whyNot(job, to);
+    if (problem) return setNotice({ text: problem, error: true });
     const from = job.stage;
     const undo = isUndo ? undefined : { id, to: from };
 

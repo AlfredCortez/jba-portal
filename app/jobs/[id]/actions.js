@@ -25,7 +25,7 @@ export async function updateJob(previous, formData) {
     .eq("id", id)
     .select("id");
 
-  if (error) return { error: "That couldn't be saved. The lead must be an employee or admin." };
+  if (error) return { error: error.code === "23514" ? "This job still has money owed, so it can't be Paid in full yet." : "That couldn't be saved. The lead must be an employee or admin." };
   if (!data?.length) return { error: "You don't have permission to change this job." };
 
   revalidatePath(`/jobs/${id}`);

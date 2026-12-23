@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { centsFrom } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/client";
 import { DEMO_MESSAGE } from "@/lib/viewer-shared";
 
@@ -23,11 +24,14 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
 
     const number = form.number.value.trim();
     // People type dollars; we store cents. "1,250.50" becomes 125050.
-    const dollars = Number(form.amount.value.replace(/[$,\s]/g, ""));
+    let cents = centsFrom(form.amount.value);
+    // Credits are stored below zero, whether or not you typed the minus sign.
+    if (!isQuote && form.kind.value === "credit" && cents) cents = -Math.abs(cents);
     const file = form.pdf.files[0];
 
     if (!number) return setError("Give it a number, like Q-1043.");
-    if (!Number.isFinite(dollars) || dollars < 0) return setError("Enter the amount in dollars, like 1250.00.");
+    if (cents === null || (isQuote && cents < 0)) return setError("Enter the amount in dollars, like 1250.00.");
+    if (!isQuote && cents === 0) return setError("The amount can't be zero.");
     if (file && file.type !== "application/pdf") return setError("Attach a PDF file.");
     if (file && file.size > MAX_BYTES) return setError("That PDF is over 10 MB.");
 
@@ -44,9 +48,9 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
       }
     }
 
-    const row = { job_id: jobId, number, amount_cents: Math.round(dollars * 100), status: "draft", pdf_path: pdfPath };
+    const row = { job_id: jobId, number, amount_cents: cents, status: "draft", pdf_path: pdfPath };
     if (!isQuote) {
-      row.kind = form.kind.value;
+      row.kind = form.kind.value === "credit" ? "other" : form.kind.value;
       row.due_on = form.due_on.value || null;
     }
 
@@ -85,6 +89,7 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
                 <option value="deposit">Deposit</option>
                 <option value="final">Final</option>
                 <option value="other">Other</option>
+                <option value="credit">Credit (we owe them)</option>
               </select>
             </div>
             <div className="stack">
@@ -98,6 +103,7 @@ export default function DocumentForm({ jobId, kind, isDemo }) {
           <input id={`${kind}-pdf`} name="pdf" type="file" accept="application/pdf" />
         </div>
       </div>
+      {!isQuote && <p className="muted small">Owe them for something, like a repair? Pick <b>Credit</b> or type a minus amount. It comes off their next payment on this job.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="button-row">
         <button className="button" disabled={saving}>{saving ? "Saving" : "Save draft"}</button>

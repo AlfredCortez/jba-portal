@@ -17,7 +17,7 @@ export async function moveJob(id: string, from: string, to: string): Promise<Mov
   if (!isId(id) || !isStage(from) || !isStage(to)) return { ok: false, error: "That move wasn't valid." };
 
   const { data, error } = await supabase.from("jobs").update({ stage: to }).eq("id", id).eq("stage", from).select("id");
-  if (error) return { ok: false, error: "That move couldn't be saved. Try again." };
+  if (error) return { ok: false, error: error.code === "23514" ? "This job still has money owed, so it can't be Paid in full yet." : "That move couldn't be saved. Try again." };
 
   revalidatePath("/board");
   revalidatePath("/jobs");

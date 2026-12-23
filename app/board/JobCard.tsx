@@ -14,6 +14,7 @@ export function CardFace({ job }: { job: BoardJob }) {
       {job.address && <p className="muted small">{job.address}</p>}
       <p className="small">{job.lead ?? "No lead yet"}{job.scheduledFor && `, install ${day(job.scheduledFor)}`}</p>
       {job.dueCents > 0 && <span className="due-tag">{money(job.dueCents)} due</span>}
+      {job.dueCents < 0 && <span className="due-tag">We owe {money(-job.dueCents)}</span>}
     </>
   );
 }

@@ -43,9 +43,14 @@ export function buildColumns(jobs: BoardJob[]): Column[] {
 export const withMove = (jobs: BoardJob[], id: string, stage: string) =>
   jobs.map((job) => (job.id === id ? { ...job, stage } : job));
 
+// Why a move isn't allowed, or null if it's fine. The database has the same
+// rule (sql/10), so this is only here to answer right away.
+export const whyNot = (job: BoardJob, to: string) =>
+  to === "paid_in_full" && job.dueCents > 0
+    ? `${job.title} can't move to Paid in full yet. ${money(job.dueCents)} is still owed.`
+    : null;
+
 export function describeMove(job: BoardJob, to: string) {
   const moved = `${job.title} moved to ${stageLabel(to)}.`;
-  return to === "paid_in_full" && job.dueCents > 0
-    ? `${moved} Heads up: ${money(job.dueCents)} is still unpaid.`
-    : moved;
+  return to === "paid_in_full" && job.dueCents < 0 ? `${moved} You still owe them ${money(-job.dueCents)}.` : moved;
 }

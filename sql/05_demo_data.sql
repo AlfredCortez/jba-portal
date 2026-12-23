@@ -136,11 +136,46 @@ update public.jobs j set scheduled_for = d.reached_on
 from public.job_stage_dates d
 where d.job_id = j.id and d.stage = 'installed' and j.id::text like 'de000000-%';
 
+-- ---------- 7. The schedule and a credit (only once file 10 has been run) ----------
+do $$
+declare
+  today date := (now() at time zone 'America/New_York')::date;
+  busy_day date := today + 5;  -- two jobs share this day, so the calendar shows a double-booking
+  good_day date := today + 8;
+begin
+  if to_regclass('public.job_readiness') is null then
+    return;
+  end if;
+
+  -- Crews don't install on weekends. Push to Monday.
+  while extract(isodow from busy_day) > 5 loop busy_day := busy_day + 1; end loop;
+  while extract(isodow from good_day) > 5 or good_day = busy_day loop good_day := good_day + 1; end loop;
+
+  update public.jobs set scheduled_for = busy_day where id = 'de000000-0000-0000-0000-000000000005';
+  update public.jobs set scheduled_for = busy_day where id = 'de000000-0000-0000-0000-000000000006';
+  update public.jobs set scheduled_for = good_day, install_days = 2 where id = 'de000000-0000-0000-0000-000000000004';
+
+  insert into public.job_readiness (job_id, material_ready, lift, lift_fits, site_clear, note) values
+    ('de000000-0000-0000-0000-000000000004', true,  'not_needed', false, true,  null),
+    ('de000000-0000-0000-0000-000000000005', false, 'needed',     false, true,  'Dock 3 is in use until noon.'),
+    ('de000000-0000-0000-0000-000000000006', true,  'booked',     true,  false, 'Painters are in the courtyard that week. Call the site manager first.');
+
+  insert into public.schedule_changes (job_id, from_date, to_date, reason, changed_by) values
+    ('de000000-0000-0000-0000-000000000006', busy_day - 7, busy_day, 'rain',     null),
+    ('de000000-0000-0000-0000-000000000007', today - 13,   today - 6, 'lift',    null),
+    ('de000000-0000-0000-0000-000000000008', today - 48,   today - 40, 'material', null),
+    ('de000000-0000-0000-0000-000000000008', today - 55,   today - 48, 'rain',   null);
+
+  -- JBA owes Riverside Lofts for a repair, so it comes off their final payment.
+  insert into public.invoices (job_id, number, kind, amount_cents, status, issued_on)
+  values ('de000000-0000-0000-0000-000000000007', 'CR-2201', 'other', -25000, 'sent', today);
+end $$;
+
 drop table demo_people;
 
 commit;
 
--- ---------- 7. Show what was made ----------
+-- ---------- 8. Show what was made ----------
 select j.title, j.stage, l.full_name as lead,
        (select string_agg(p.full_name, ', ') from public.job_contacts c join public.profiles p on p.id = c.customer_id where c.job_id = j.id) as customers,
        (select count(*) from public.quotes q where q.job_id = j.id) as quotes,

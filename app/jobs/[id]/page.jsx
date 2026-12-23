@@ -7,6 +7,7 @@ import SiteHeader from "@/components/SiteHeader";
 import StageTracker from "@/components/StageTracker";
 import { stageColor, stageIndex } from "@/lib/stages";
 import { getViewer } from "@/lib/viewer";
+import { balance, isCredit, openCredit } from "@/lib/billing";
 import { day, isId, money, STATUS_WORDS } from "@/lib/format";
 import AdminControls from "./AdminControls";
 import DocumentForm from "./DocumentForm";
@@ -71,6 +72,9 @@ export default async function JobPage({ params, searchParams }) {
   const customerOptions = people.filter((p) => p.role === "customer");
   const contactsOnJob = (contacts.data ?? []).map((c) => ({ id: c.customer_id, ...c.profiles, note: [c.title, c.profiles?.company].filter(Boolean).join(", ") }));
   const crewOnJob = (crew.data ?? []).map((c) => ({ id: c.employee_id, ...c.profiles, note: c.show_to_customer ? "phone shown to customer" : "" }));
+
+  const credit = openCredit(invoices.data ?? []);
+  const owed = balance(invoices.data ?? []);
 
   const canUpload = role === "admin" || role === "employee";
   const showPrices = role !== "employee";
@@ -184,13 +188,17 @@ export default async function JobPage({ params, searchParams }) {
                     <tr key={inv.id}>
                       <td>
                         {documentUrl[inv.pdf_path] ? <a href={documentUrl[inv.pdf_path]} target="_blank" rel="noreferrer">{inv.number}</a> : inv.number}
-                        <span className="muted small sub">{inv.kind}</span>
+                        <span className="muted small sub">{isCredit(inv) ? "Credit" : inv.kind}</span>
                       </td>
                       <td>{money(inv.amount_cents)}</td>
                       <td>
-                        {isAdmin ? <StatusPicker jobId={job.id} table="invoices" id={inv.id} status={inv.status} /> : <span className={`status ${inv.status}`}>{STATUS_WORDS[inv.status]}</span>}
+                        {isAdmin ? <StatusPicker jobId={job.id} table="invoices" id={inv.id} status={inv.status} /> : <span className={`status ${inv.status}`}>{isCredit(inv) && inv.status === "paid" ? "Used" : isCredit(inv) && inv.status === "sent" ? "Available" : STATUS_WORDS[inv.status]}</span>}
                         {/* In the status column so it shows on phones too */}
-                        {role === "customer" && inv.status === "sent" && <PayButton invoiceId={inv.id} />}
+                        {role === "customer" && inv.status === "sent" && !isCredit(inv) && (
+                          inv.amount_cents + credit > 0
+                            ? <PayButton invoiceId={inv.id} label={credit ? `Pay ${money(inv.amount_cents + credit)}` : "Pay"} />
+                            : <span className="muted small sub">Covered by your credit</span>
+                        )}
                       </td>
                       <td>{inv.status === "paid" ? `Paid ${day(inv.paid_on)}` : day(inv.due_on)}</td>
                       <td><PdfLink url={documentUrl[inv.pdf_path]} /></td>
@@ -201,6 +209,8 @@ export default async function JobPage({ params, searchParams }) {
             ) : (
               <p className="muted">No invoices yet.</p>
             )}
+            {owed > 0 && <p>Balance due: <b>{money(owed)}</b>{credit < 0 && ` after a ${money(-credit)} credit`}</p>}
+            {owed < 0 && <p>{isAdmin ? "You owe this customer" : "JBA owes you"} <b>{money(-owed)}</b>.</p>}
             {isAdmin && <DocumentForm jobId={job.id} kind="invoice" isDemo={isDemo} />}
           </section>
         </div>

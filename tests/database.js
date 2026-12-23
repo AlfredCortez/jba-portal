@@ -40,6 +40,9 @@ export async function openDatabase() {
     }
   }
 
+  // Run the demo data again now that every table exists, like resetting the real demo.
+  await db.exec(await read("../sql/05_demo_data.sql"));
+
   const { rows } = await db.query("select id, email from auth.users");
   const idOf = Object.fromEntries(rows.map((row) => [row.email, row.id]));
 
@@ -53,17 +56,24 @@ export async function openDatabase() {
   // tests can't affect each other. Leave "email" out for a logged-out visitor.
   // "thenRead" is an optional second query, to see what the first one changed.
   async function as(email, sql, values = [], thenRead) {
-    const claims = email ? { sub: idOf[email], email } : {};
-    let result;
-    await db.transaction(async (tx) => {
+    return tryOut(async (tx) => {
+      const claims = email ? { sub: idOf[email], email } : {};
       await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
       await tx.exec(`set local role ${email ? "authenticated" : "anon"}`);
-      result = await tx.query(sql, values);
-      if (thenRead) result = await tx.query(thenRead, values);
+      const result = await tx.query(sql, values);
+      return thenRead ? tx.query(thenRead, values) : result;
+    });
+  }
+
+  // Runs several steps with full access, then undoes them.
+  async function tryOut(steps) {
+    let result;
+    await db.transaction(async (tx) => {
+      result = await steps(tx);
       await tx.rollback();
     });
     return result;
   }
 
-  return { db, as, idOf };
+  return { db, as, idOf, tryOut };
 }
